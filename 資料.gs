@@ -12,6 +12,7 @@
  *
  * 2026-12-05 修正：證交所舊網址 /exchangeReport/STOCK_DAY、/exchangeReport/MI_MARGN 會回 HTTP 307（轉址），
  *   改用新網址 /rwd/zh/afterTrading/STOCK_DAY、/rwd/zh/marginTrading/MI_MARGN（欄位順序不變）。
+ *   三大法人 T86 用 selectType=ALL 會被證交所擋（回傳安全性錯誤頁），改用 ALLBUT0999（全部但不含權證，欄位順序不變）。
  */
 
 const TZ = 'Asia/Taipei';
@@ -198,7 +199,7 @@ function getInst_(code, market, dates) {
     let row = null;
     try {
       if (market === '上市') {
-        const j = twse_('https://www.twse.com.tw/rwd/zh/fund/T86?response=json&selectType=ALL&date=' + iso.replace(/-/g, ''));
+        const j = twse_('https://www.twse.com.tw/rwd/zh/fund/T86?response=json&selectType=ALLBUT0999&date=' + iso.replace(/-/g, ''));
         const r = (j.stat === 'OK' ? (j.data || []) : []).filter(function (x) { return String(x[0]).trim() === code; })[0];
         // 4 外資(不含外資自營商)買賣超, 10 投信, 11 自營商, 18 三大法人合計
         if (r) row = { d: iso, foreign: n_(r[4]), trust: n_(r[10]), dealer: n_(r[11]), total: n_(r[18]) };
