@@ -55,7 +55,6 @@ label,.lbl{font-size:13px;font-weight:500;color:var(--muted);letter-spacing:.02e
 .opt{font-weight:400;opacity:.85}
 input[type=text],input[type=password],textarea{font:inherit;color:var(--fg);background:var(--sunk);border:1px solid var(--line);border-radius:7px;padding:10px 12px;width:100%}
 #q{font-family:var(--f-data);font-size:18px;font-weight:500}
-#pass.masked{-webkit-text-security:disc;text-security:disc}
 textarea{min-height:76px;resize:vertical;font-size:14px}
 input:focus-visible,textarea:focus-visible,button:focus-visible,.drop:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .btns{display:flex;gap:8px}
@@ -595,14 +594,57 @@ td{font-family:var(--f-data)}
   let pass = load(PASS_KEY) || "", busy = false;
 
   // 通行碼預設隱藏，按「顯示」才看得到（展示畫面時不會被旁人看到）
-  // 手機的密碼欄會先短暫顯示剛打的字再變圓點；瀏覽器支援時改用「文字欄＋遮罩」，每個字一打就是圓點
-  const MASK_OK = !!(window.CSS && CSS.supports && CSS.supports("-webkit-text-security", "disc"));
-  function setPassVisible(on){
+  // 手機（特別是 iPhone）的密碼欄會先短暫顯示剛打的字。這裡改成由程式自己處理輸入：
+  // 隱藏時欄位裡永遠只有圓點，真正的通行碼存在 passReal，打的字不會出現在畫面上。
+  const DOT = "•";
+  let passReal = "", passVisible = false, composing = false;
+  function renderPass(caret){
     const input = $("pass");
-    if (MASK_OK) { input.type = "text"; input.classList.toggle("masked", !on); }
-    else input.type = on ? "text" : "password";
+    input.value = passVisible ? passReal : DOT.repeat(passReal.length);
+    if (caret != null && document.activeElement === input) { try { input.setSelectionRange(caret, caret); } catch(_) {} }
+  }
+  function setPassVisible(on){
+    passVisible = on;
+    $("pass").type = "text";
+    renderPass();
     $("passShow").textContent = on ? "隱藏" : "顯示";
     $("passShow").setAttribute("aria-pressed", String(on));
+  }
+  // 打字前攔下來：自己更新 passReal，畫面只放圓點，字就不會閃出來
+  function onPassBeforeInput(e){
+    if (passVisible || e.inputType === "insertCompositionText") return;
+    const input = e.target, t = e.inputType || "";
+    let s = input.selectionStart, en = input.selectionEnd, ins = "";
+    if (t.startsWith("insert")) ins = e.data != null ? e.data : (e.dataTransfer ? e.dataTransfer.getData("text/plain") : "");
+    else if (t.startsWith("delete")) {
+      if (s === en) {
+        if (/Backward/.test(t)) s = /Word|Line/.test(t) ? 0 : Math.max(0, s - 1);
+        else en = /Word|Line/.test(t) ? passReal.length : Math.min(passReal.length, en + 1);
+      }
+    } else return;
+    e.preventDefault();
+    ins = String(ins).replace(/[\r\n]/g, "");
+    passReal = passReal.slice(0, s) + ins + passReal.slice(en);
+    renderPass(s + ins.length);
+  }
+  // 備援：瀏覽器沒讓我們攔（例如輸入法組字）時，事後把新打的字收進 passReal、畫面換回圓點
+  function onPassInput(e){
+    const input = e.target;
+    if (passVisible) { passReal = input.value; return; }
+    if (composing) return;
+    const v = input.value, n = passReal.length;
+    if (v === DOT.repeat(n)) return;
+    let i, added, tail;
+    if (v.split(DOT).join("") === "") {
+      // 只有刪除：刪掉的字在游標位置
+      i = input.selectionStart == null ? v.length : input.selectionStart; added = ""; tail = v.length - i;
+    } else {
+      i = 0; while (i < v.length && v[i] === DOT) i++;
+      let j = v.length; while (j > i && v[j - 1] === DOT) j--;
+      added = v.slice(i, j).split(DOT).join(""); tail = v.length - j;
+    }
+    passReal = passReal.slice(0, Math.min(i, n)) + added + passReal.slice(Math.max(Math.min(i, n), n - tail));
+    renderPass(i + added.length);
   }
   function showGate(msg){
     setPassVisible(false);
@@ -614,14 +656,18 @@ td{font-family:var(--f-data)}
 
   $("gate").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const p = $("pass").value.trim(); if (!p) return;
+    const p = passReal.trim(); if (!p) return;
     $("passGo").disabled = true; $("passStatus").textContent = "確認中…"; $("passStatus").classList.remove("err");
     try { await callServer("apiCheckPass", p); pass = p; save(PASS_KEY, p); showApp(); q.focus(); }
     catch (err) { showGate(err && err.message ? err.message.replace(/^Exception: /, "") : "通行碼不正確"); }
     finally { $("passGo").disabled = false; }
   });
-  $("passShow").addEventListener("click", () => { setPassVisible($("passShow").getAttribute("aria-pressed") !== "true"); $("pass").focus(); });
-  $("forget").addEventListener("click", () => { pass = ""; save(PASS_KEY, null); showGate(""); });
+  $("passShow").addEventListener("click", () => { setPassVisible(!passVisible); $("pass").focus(); });
+  $("pass").addEventListener("beforeinput", onPassBeforeInput);
+  $("pass").addEventListener("input", onPassInput);
+  $("pass").addEventListener("compositionstart", () => { composing = true; });
+  $("pass").addEventListener("compositionend", (e) => { composing = false; onPassInput(e); });
+  $("forget").addEventListener("click", () => { pass = ""; passReal = ""; save(PASS_KEY, null); showGate(""); });
 
   function drawRecent(){
     const box = $("recent"); let list = [];
