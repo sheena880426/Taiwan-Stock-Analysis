@@ -53,7 +53,7 @@ form{background:var(--surface);border:1px solid var(--line);border-radius:10px;p
 .field{display:flex;flex-direction:column;gap:6px;min-width:0;flex:1 1 220px}
 label,.lbl{font-size:13px;font-weight:500;color:var(--muted);letter-spacing:.02em}
 .opt{font-weight:400;opacity:.85}
-input[type=text],textarea{font:inherit;color:var(--fg);background:var(--sunk);border:1px solid var(--line);border-radius:7px;padding:10px 12px;width:100%}
+input[type=text],input[type=password],textarea{font:inherit;color:var(--fg);background:var(--sunk);border:1px solid var(--line);border-radius:7px;padding:10px 12px;width:100%}
 #q{font-family:var(--f-data);font-size:18px;font-weight:500}
 textarea{min-height:76px;resize:vertical;font-size:14px}
 input:focus-visible,textarea:focus-visible,button:focus-visible,.drop:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -206,8 +206,8 @@ td{font-family:var(--f-data)}
     <label for="pass">請輸入通行碼</label>
     <p>第一次使用時輸入一次，之後這台手機或電腦會記住。</p>
     <div class="row">
-      <div class="field"><input type="text" id="pass" autocomplete="off" placeholder="家人通行碼"></div>
-      <div class="btns"><button type="submit" class="primary" id="passGo">確認</button></div>
+      <div class="field"><input type="password" id="pass" autocomplete="off" placeholder="家人通行碼"></div>
+      <div class="btns"><button type="button" class="ghost" id="passShow" aria-pressed="false" aria-controls="pass">顯示</button><button type="submit" class="primary" id="passGo">確認</button></div>
     </div>
     <p class="status" id="passStatus" role="status"></p>
   </form>
@@ -593,7 +593,14 @@ td{font-family:var(--f-data)}
   }
   let pass = load(PASS_KEY) || "", busy = false;
 
+  // 通行碼預設隱藏，按「顯示」才看得到（展示畫面時不會被旁人看到）
+  function setPassVisible(on){
+    $("pass").type = on ? "text" : "password";
+    $("passShow").textContent = on ? "隱藏" : "顯示";
+    $("passShow").setAttribute("aria-pressed", String(on));
+  }
   function showGate(msg){
+    setPassVisible(false);
     $("gate").hidden = false; $("f").hidden = true; $("forget").hidden = true;
     $("passStatus").textContent = msg || ""; $("passStatus").classList.toggle("err", !!msg);
     $("pass").focus();
@@ -608,6 +615,7 @@ td{font-family:var(--f-data)}
     catch (err) { showGate(err && err.message ? err.message.replace(/^Exception: /, "") : "通行碼不正確"); }
     finally { $("passGo").disabled = false; }
   });
+  $("passShow").addEventListener("click", () => { setPassVisible($("pass").type === "password"); $("pass").focus(); });
   $("forget").addEventListener("click", () => { pass = ""; save(PASS_KEY, null); showGate(""); });
 
   function drawRecent(){
