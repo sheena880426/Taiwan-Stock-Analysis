@@ -1,5 +1,8 @@
 # 台股四面向分析（Taiwan Stock Analysis）
 
+## 線上Demo
+https://script.google.com/macros/s/AKfycbybOfOG663TNQvYHcjjs6m-klgKirL7sL-cNLoFZQENwW_vFGPbACDGbhynxYUrpEvq/exec
+
 用 Google Apps Script 做的台股個股分析網頁。輸入股票代號或名稱，網頁會從官方公開資料抓取報價、K 線、籌碼與營收，再請 Claude 依「基本面、籌碼面、技術面、消息面」四個面向整理綜合判斷。
 
 原本是做給家人用的小工具，所以有一道通行碼和每日 AI 分析次數上限。
