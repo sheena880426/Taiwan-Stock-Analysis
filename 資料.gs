@@ -9,6 +9,10 @@
  *   2. 重大訊息全文的查詢名稱來自公開資訊觀測站的回應，使用前先檢查格式。
  *   3. getSnapshot、resolveCode 改名為 getSnapshot_、resolveCode_：結尾加底線的函式，網頁訪客無法直接呼叫，
  *      只能經過有檢查通行碼的 apiSnapshot。
+ *
+ * 2026-12-05 修正：證交所舊網址 /exchangeReport/STOCK_DAY、/exchangeReport/MI_MARGN 會回 HTTP 307（轉址），
+ *   改用新網址 /rwd/zh/afterTrading/STOCK_DAY、/rwd/zh/marginTrading/MI_MARGN（欄位順序不變）。
+ *   三大法人 T86 用 selectType=ALL 會被證交所擋（回傳安全性錯誤頁），改用 ALLBUT0999（全部但不含權證，欄位順序不變）。
  */
 
 const TZ = 'Asia/Taipei';
@@ -134,7 +138,7 @@ function resolveCode_(input) {
 /* ---------- 日K ---------- */
 
 function twseMonth_(code, y, m) {
-  const j = twse_('https://www.twse.com.tw/exchangeReport/STOCK_DAY?response=json&stockNo=' + code + '&date=' + y + pad_(m) + '01');
+  const j = twse_('https://www.twse.com.tw/rwd/zh/afterTrading/STOCK_DAY?response=json&stockNo=' + code + '&date=' + y + pad_(m) + '01');
   if (j.stat !== 'OK') return [];
   // 欄位：日期, 成交股數, 成交金額, 開盤價, 最高價, 最低價, 收盤價, 漲跌價差, 成交筆數
   return (j.data || []).map(function (r) {
@@ -195,7 +199,7 @@ function getInst_(code, market, dates) {
     let row = null;
     try {
       if (market === '上市') {
-        const j = twse_('https://www.twse.com.tw/rwd/zh/fund/T86?response=json&selectType=ALL&date=' + iso.replace(/-/g, ''));
+        const j = twse_('https://www.twse.com.tw/rwd/zh/fund/T86?response=json&selectType=ALLBUT0999&date=' + iso.replace(/-/g, ''));
         const r = (j.stat === 'OK' ? (j.data || []) : []).filter(function (x) { return String(x[0]).trim() === code; })[0];
         // 4 外資(不含外資自營商)買賣超, 10 投信, 11 自營商, 18 三大法人合計
         if (r) row = { d: iso, foreign: n_(r[4]), trust: n_(r[10]), dealer: n_(r[11]), total: n_(r[18]) };
@@ -215,7 +219,7 @@ function getInst_(code, market, dates) {
 
 function getMargin_(code, market) {
   if (market === '上市') {
-    const j = twse_('https://www.twse.com.tw/exchangeReport/MI_MARGN?response=json&selectType=ALL');
+    const j = twse_('https://www.twse.com.tw/rwd/zh/marginTrading/MI_MARGN?response=json&selectType=ALL');
     const t = (j.tables || [])[1] || {};
     const r = (t.data || []).filter(function (x) { return String(x[0]).trim() === code; })[0];
     // 5 融資前日餘額, 6 融資今日餘額, 11 融券前日餘額, 12 融券今日餘額
@@ -335,7 +339,7 @@ function lookupMarket_(code) {
   for (let k = 0; k >= -1; k--) {
     const t = ymShift_(now.y, now.m, k);
     try {
-      const j = twse_('https://www.twse.com.tw/exchangeReport/STOCK_DAY?response=json&stockNo=' + code + '&date=' + t.y + pad_(t.m) + '01');
+      const j = twse_('https://www.twse.com.tw/rwd/zh/afterTrading/STOCK_DAY?response=json&stockNo=' + code + '&date=' + t.y + pad_(t.m) + '01');
       if (j.stat === 'OK' && (j.data || []).length) return { market: '上市', name: nameIn(j.title) };
     } catch (e) { /* 改查上櫃 */ }
     try {

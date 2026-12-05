@@ -7,7 +7,13 @@
  * 2026-10-27 安全性修改：
  *   1. 改呼叫 getSnapshot_（網頁訪客無法跳過通行碼直接呼叫）。
  *   2. 輸錯次數的計數改用鎖保護，同時送出多次猜測也會被正確計算。
+ *
+ * 2026-12-05 安全性修改：
+ *   查詢到的資料會暫存 10 分鐘，AI分析.gs 直接用這份資料在伺服器端組分析內容。
  */
+
+const SNAP_CACHE_PREFIX = 'snap:';
+const SNAP_CACHE_SECONDS = 600;
 
 function doGet() {
   return HtmlService.createTemplateFromFile('網頁')
@@ -44,5 +50,8 @@ function apiSnapshot(pass, input) {
   checkPass_(pass);
   const q = String(input || '').trim().slice(0, 20);
   if (!q) return { error: '請輸入股票代號或名稱。' };
-  return getSnapshot_(q);
+  const snap = getSnapshot_(q);
+  // 存起來給接下來的 AI 分析使用，伺服器自己組分析內容，不再接收網頁送來的文字
+  if (snap && snap.code && snap.quote) cachePut_(SNAP_CACHE_PREFIX + snap.code, snap, SNAP_CACHE_SECONDS);
+  return snap;
 }

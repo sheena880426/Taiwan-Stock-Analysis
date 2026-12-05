@@ -252,14 +252,6 @@ td{font-family:var(--f-data)}
   const signed = (v, d) => v == null ? "–" : (v > 0 ? "+" : "") + fmt(v, d);
   const dirCls = (v) => v > 0 ? "up" : v < 0 ? "down" : "";
   function setStatus(msg, isErr){ statusEl.textContent = msg || ""; statusEl.classList.toggle("err", !!isErr); }
-  function taipeiParts(){
-    try {
-      const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Taipei",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date()).map(x => [x.type, x.value]));
-      return { y: +p.year, m: +p.month, d: +p.day };
-    } catch(_) { const n = new Date(); return { y: n.getFullYear(), m: n.getMonth()+1, d: n.getDate() }; }
-  }
-  const pad = (n) => String(n).padStart(2, "0");
-  function todayStr(){ const t = taipeiParts(); return `${t.y}/${pad(t.m)}/${pad(t.d)}`; }
   function monthShift(y, m, k){ const i = y*12 + (m-1) + k; return { y: Math.floor(i/12), m: (i % 12) + 1 }; }
   const ymd = (iso) => iso.replace(/-/g, "");
   const mmdd = (iso) => iso.slice(5).replace("-", "/");
@@ -296,58 +288,6 @@ td{font-family:var(--f-data)}
       v5: at("vma5"), v10: (() => { const v = bars.slice(-10).map(b => b.v); return v.length === 10 ? v.reduce((x, y) => x + y, 0) / 10 : null; })(), v20: at("vma20"),
       hi, lo
     };
-  }
-
-  /* ================= prompt ================= */
-  function dataBlock(s){
-    const L = [];
-    const qd = s.quote;
-    L.push(`【報價】${s.name}(${s.code}) ${s.market}｜${qd.date || ""} ${qd.time || ""}${s.bars?.at(-1)?.live ? "（盤中）" : "（收盤）"}｜成交 ${fmt(qd.last)}，漲跌 ${signed(qd.chg)}（${signed(qd.chgPct)}%），開 ${fmt(qd.open)} 高 ${fmt(qd.high)} 低 ${fmt(qd.low)} 昨收 ${fmt(qd.prev)}，量 ${fmt(qd.vol,0)} 張`);
-    if (s.ind) {
-      const i = s.ind, mid = i.bb?.mid, pm = i.prevMid;
-      L.push(`【技術面：網頁依近半年日K計算，參數與算法和使用者看盤App一致】布林(22,2) 上軌 ${fmt(i.bb?.up)}／中軌 ${fmt(mid)}／下軌 ${fmt(i.bb?.lo)}，通道寬度 ${fmt(i.width,1)}%，中軌 5 日前 ${fmt(pm)}（${mid != null && pm != null ? (mid > pm ? "上揚" : mid < pm ? "下彎" : "走平") : "–"}）；MA5 ${fmt(i.ma[5])}／MA10 ${fmt(i.ma[10])}／MA20 ${fmt(i.ma[20])}／MA60 ${fmt(i.ma[60])}；MACD(12,26,9，DI 價) DIF ${fmt(i.dif)}、MACD ${fmt(i.macd)}、OSC ${fmt(i.osc)}；KD(9) K ${fmt(i.k)}、D ${fmt(i.d)}；RSI5 ${fmt(i.rsi5)}、RSI10 ${fmt(i.rsi10)}；均量 5日 ${fmt(i.v5,0)}／10日 ${fmt(i.v10,0)}／20日 ${fmt(i.v20,0)} 張；近 60 個交易日最高 ${fmt(i.hi?.v)}（${i.hi?.d}）、最低 ${fmt(i.lo?.v)}（${i.lo?.d}）`);
-      const S = computeSeries(s.bars), n = s.bars.length;
-      const prevDif = S.dif[n-2], prevSig = S.sig[n-2];
-      if (prevDif != null && prevSig != null) L.push(`【MACD 前一日】DIF ${fmt(prevDif)}、MACD ${fmt(prevSig)}；KD 前一日 K ${fmt(S.k[n-2])}、D ${fmt(S.d[n-2])}`);
-    }
-    if (s.bars?.length) L.push(`【近 15 日日K（日期 收盤 量張）】` + s.bars.slice(-15).map(b => `${mmdd(b.d)} ${fmt(b.c)} ${fmt(b.v,0)}`).join("；"));
-    const inst = (s.inst || []).filter(r => !r.missing);
-    if (inst.length) L.push(`【三大法人買賣超（張）】` + s.inst.map(r => r.missing ? `${mmdd(r.d)} 尚未公布` : `${mmdd(r.d)} 外資 ${signed(r.foreign/1000,1)}、投信 ${signed(r.trust/1000,1)}、自營 ${signed(r.dealer/1000,1)}、合計 ${signed(r.total/1000,1)}`).join("；"));
-    if (s.margin) L.push(`【融資融券（張，${s.margin.date || ""}）】融資餘額 ${fmt(s.margin.fin,0)}（前日 ${fmt(s.margin.finPrev,0)}），融券餘額 ${fmt(s.margin.short,0)}（前日 ${fmt(s.margin.shortPrev,0)}）`);
-    if (s.revenue?.length) L.push(`【月營收（仟元）】` + s.revenue.map(r => `${r.ym} ${fmt(r.rev,0)}，MoM ${signed(r.mom)}%，YoY ${signed(r.yoy)}%`).join("；") + `；最新累計年增 ${signed(s.revenue.at(-1).cumYoy)}%`);
-    if (s.valuation) L.push(`【估值（${s.valuation.date || ""}）】本益比 ${fmt(s.valuation.pe)}、殖利率 ${fmt(s.valuation.yield)}%、股價淨值比 ${fmt(s.valuation.pb)}`);
-    if (s.tdcc) L.push(`【集保股權分散（${s.tdcc.date || ""}）】千張大戶 ${fmt(s.tdcc.big1000)}%（${fmt(s.tdcc.big1000n,0)} 人）、400張以上 ${fmt(s.tdcc.big400)}%、10張以下散戶 ${fmt(s.tdcc.small10)}%`);
-    if (s.newsText) L.push(`【重大訊息（最新 5 則，含部分全文）】\n${s.newsText}`);
-    const miss = Object.keys(s.errors || {}).map(k => STEP_NAMES[k] || k);
-    if (miss.length) L.push(`【未取得的資料】${miss.join("、")}`);
-    return L.join("\n");
-  }
-  function buildPrompt(query, s, extra, nImg){
-    return `你是台股個股分析助理。今天是 ${todayStr()}（台北時間）。請用「基本面、籌碼面、技術面、消息面」四個面向分析這檔股票，最後整合成有條件、有價位的綜合判斷。全程使用繁體中文與台灣慣用投資術語。
-
-【使用者查詢】${query}
-${s ? "【以下是網頁剛從證交所／櫃買中心／公開資訊觀測站／集保取得的資料】\n" + dataBlock(s) : "【沒有取得任何即時資料】"}
-【使用者提供的截圖】${nImg ? nImg + " 張（請讀出圖上數值並與上方資料交叉比對）" : "無"}
-【使用者補充資料】${extra || "無"}
-
-【資料規則】
-1. 你無法上網。所有會變動的數字只能取自上方資料、截圖或補充資料，提到數字時註明資料日期（例如「10/7 法人」「9 月營收」）。不要用記憶中的數字，也不要估算或編造。
-2. 公司業務與產業背景可依一般知識簡述，但要註明「依一般資料，可能已有變動」。
-3. 缺資料的面向 bias 填「資料不足」，並在 verify 列出要查的項目。
-4. 重大訊息要判斷對股東權益或籌碼的影響（例如增資、特別股轉換、私募、庫藏股、董監異動），重要的放進消息面或籌碼面。
-
-【分析要點】
-- 基本面：月營收 YoY/MoM 趨勢與基期效果、累計年增、本益比／殖利率／淨值比。
-- 籌碼面：三大法人近 5 日方向（中小型股留意投信）、融資融券增減、千張大戶比例。
-- 技術面：布林(22) 寬度是否收口、價格相對中軌、中軌方向（比較 5 日前）、均線排列與 MA60 位置、MACD 交叉與零軸、RSI5/10、KD、5/10/20 日均量排列、近期高低點與套牢區。提醒：收口不代表方向；零軸下金叉只代表空方動能減弱；量縮只代表賣壓減輕；突破需收盤或連續兩日確認。
-- 消息面：重大訊息與產業背景。
-- 由大到小綜合判斷，各面向矛盾時明確點出並說明優先確認哪個訊號。
-- 偏多確認條件與偏空風險盡量附具體價位或張數。不要建議買賣，不要給目標價。
-
-【輸出】只回覆一個 JSON 物件，不要有其他文字：
-{"summary":"一到兩句總結目前狀態","sections":[{"key":"fundamental","title":"基本面","bias":"偏多|中性|偏空|資料不足","points":["重點，含數字與資料日期"],"verify":["待查證項目"]},{"key":"chips","title":"籌碼面","bias":"…","points":[],"verify":[]},{"key":"technical","title":"技術面","bias":"…","points":[],"verify":[]},{"key":"news","title":"消息面","bias":"…","points":[],"verify":[]}],"bull":["偏多的確認條件"],"bear":["偏空的風險條件"],"conflict":"矛盾處與優先確認的訊號；沒有就留空字串"}
-bias 只能是「偏多」「中性」「偏空」「資料不足」其中之一。sections 固定四個，順序如上。
-請精簡：每個面向 points 最多 4 點、verify 最多 2 點，bull 與 bear 各最多 4 點，每點一句話。`;
   }
 
   /* ================= charts ================= */
@@ -720,8 +660,8 @@ bias 只能是「偏多」「中性」「偏空」「資料不足」其中之一
       const t1 = Date.now();
       const tick2 = setInterval(() => { const msg = `資料完成${missNote}，Claude 分析中… ${Math.round((Date.now() - t1) / 1000)} 秒（約 20～60 秒）`; setStatus(msg); const th = $("thinking"); if (th) th.textContent = msg; }, 500);
       try {
-        const lastBar = snap.bars[snap.bars.length - 1] || {};
-        const r = await callServer("apiAnalyze", pass, { code: snap.code, date: lastBar.d || "", live: !!lastBar.live }, buildPrompt(query, snap, "", 0));
+        // 只送股票代號，分析內容由伺服器用自己抓的資料組出
+        const r = await callServer("apiAnalyze", pass, snap.code);
         const analysis = parseJson(r.text);
         if (!analysis || !Array.isArray(analysis.sections)) {
           // 格式讀不懂時，直接顯示 Claude 的原文，避免這次分析白費
